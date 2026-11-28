@@ -2,6 +2,14 @@
 
 A mobile-friendly workout journal built with React. Gymbook has no backend or account: exercise details, photos, and workout history are stored in the browser's local storage.
 
+The app is written in TypeScript and organizes UI code using Atomic Design:
+
+- `src/components/atoms` contains foundational UI, such as icons.
+- `src/components/molecules` contains reusable control and layout combinations.
+- `src/components/organisms` contains feature sections and dialogs.
+- `src/components/pages` contains the main application pages.
+- `src/data`, `src/types`, and `src/utils` contain typed models, storage, and shared logic.
+
 ## Run locally
 
 ```sh
@@ -9,7 +17,7 @@ npm install
 npm run dev
 ```
 
-Create a production build with `npm run build`.
+Check TypeScript with `npm run typecheck` and create a production build with `npm run build`.
 
 ## Features
 
