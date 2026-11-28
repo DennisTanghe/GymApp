@@ -1,7 +1,6 @@
 import type { Exercise, MuscleGroup } from '../types'
 
 export const DATA_SCHEMA_VERSION = 2
-export const STORAGE_KEY = 'gymbook-data-v1'
 
 export const muscleGroups: MuscleGroup[] = [
   'Chest',

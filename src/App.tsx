@@ -1,21 +1,51 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { DATA_SCHEMA_VERSION, STORAGE_KEY } from './data/exercises'
-import { isValidWorkoutData, normalizeWorkoutData, readStoredData } from './data/storage'
+import { DATA_SCHEMA_VERSION } from './data/exercises'
+import { isValidWorkoutData, normalizeWorkoutData } from './data/storage'
 import { AppShell } from './components/organisms/AppShell'
+import { Icon } from './components/atoms/Icon'
 import { BackupModal } from './components/organisms/BackupModal'
 import { ExerciseDetailModal } from './components/organisms/ExerciseDetailModal'
 import { ExerciseEditorModal } from './components/organisms/ExerciseEditorModal'
+import { AuthPage } from './components/pages/AuthPage'
 import { DashboardPage } from './components/pages/DashboardPage'
 import { ExerciseLibraryPage } from './components/pages/ExerciseLibraryPage'
 import { HistoryPage } from './components/pages/HistoryPage'
 import { WorkoutPage } from './components/pages/WorkoutPage'
 import { Toast } from './components/molecules/Toast'
 import { localDateISO } from './utils/date'
-import { resizeImage } from './utils/images'
+import { supabase } from './data/supabase'
+import {
+  createExercise,
+  createWorkoutSession,
+  deleteWorkoutSession,
+  exportWorkoutData,
+  loadWorkoutData,
+  replaceWorkoutData,
+  setExerciseFavorite,
+  updateExercise,
+  uploadExerciseImage,
+} from './data/supabaseRepository'
+import type { User } from '@supabase/supabase-js'
 import type { DraftSet, Exercise, ExerciseDetails, ExerciseImageField, ModalId, PageId, WorkoutData } from './types'
 
+const emptyWorkoutData: WorkoutData = { schemaVersion: DATA_SCHEMA_VERSION, exercises: [], sessions: [] }
+
+function getErrorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message
+  if (typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string') {
+    return error.message
+  }
+  return 'An unexpected error occurred.'
+}
+
 export default function App() {
-  const [data, setData] = useState<WorkoutData>(readStoredData)
+  const [data, setData] = useState<WorkoutData>(emptyWorkoutData)
+  const [user, setUser] = useState<User | null>(null)
+  const [authReady, setAuthReady] = useState(false)
+  const [authError, setAuthError] = useState('')
+  const [dataLoading, setDataLoading] = useState(false)
+  const [dataError, setDataError] = useState('')
+  const [loadAttempt, setLoadAttempt] = useState(0)
   const [page, setPage] = useState<PageId>('home')
   const [query, setQuery] = useState('')
   const [selectedMuscle, setSelectedMuscle] = useState('all')
@@ -25,15 +55,91 @@ export default function App() {
   const [notice, setNotice] = useState('')
   const [draftSets, setDraftSets] = useState<DraftSet[]>([{ reps: '', weight: '' }])
   const [workoutExerciseId, setWorkoutExerciseId] = useState('')
+  const [workoutSaving, setWorkoutSaving] = useState(false)
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
-    } catch (error) {
-      console.error('Could not save your workout data.', error)
-      setNotice('Storage is full. Export a backup and remove a few photos to continue.')
+    if (!supabase) {
+      setAuthReady(true)
+      return
     }
-  }, [data])
+
+    let active = true
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return
+      setUser(session?.user || null)
+      setAuthError('')
+      setAuthReady(true)
+    })
+
+    supabase.auth.getSession().then(({ data: sessionData, error }) => {
+      if (!active) return
+      if (error) {
+        console.error('Could not restore the Supabase session.', error)
+        setAuthError(error.message)
+      }
+      setUser(sessionData.session?.user || null)
+      setAuthReady(true)
+    }).catch((error: unknown) => {
+      if (!active) return
+      console.error('Could not restore the Supabase session.', error)
+      setAuthError(getErrorMessage(error))
+      setAuthReady(true)
+    })
+
+    return () => {
+      active = false
+      authListener.subscription.unsubscribe()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!supabase || !user) {
+      setData(emptyWorkoutData)
+      setDataLoading(false)
+      setDataError('')
+      return
+    }
+
+    let active = true
+    setDataLoading(true)
+    setDataError('')
+    loadWorkoutData(supabase, user.id).then((loadedData) => {
+      if (active) setData(loadedData)
+    }).catch((error: unknown) => {
+      if (!active) return
+      console.error('Could not load your Supabase workout data.', error)
+      setDataError(getErrorMessage(error))
+    }).finally(() => {
+      if (active) setDataLoading(false)
+    })
+
+    return () => {
+      active = false
+    }
+  }, [user, loadAttempt])
+
+  useEffect(() => {
+    if (!supabase || !user) return
+    const client = supabase
+    const accountId = user.id
+
+    async function refreshFromSupabase() {
+      if (document.visibilityState !== 'visible') return
+      try {
+        const refreshedData = await loadWorkoutData(client, accountId)
+        setData(refreshedData)
+        setDataError('')
+      } catch (error) {
+        console.error('Could not refresh your Supabase workout data.', error)
+        setNotice(`Could not sync your latest data: ${getErrorMessage(error)}`)
+      }
+    }
+
+    document.addEventListener('visibilitychange', refreshFromSupabase)
+    return () => {
+      document.removeEventListener('visibilitychange', refreshFromSupabase)
+    }
+  }, [user])
 
   useEffect(() => {
     if (!notice) return
@@ -56,6 +162,22 @@ export default function App() {
       active: sessions.some((session) => session.date === day),
     }
   }), [sessions])
+
+  async function signIn(email: string, password: string) {
+    if (!supabase) throw new Error('Supabase is not configured.')
+    const { error } = await supabase.auth.signInWithPassword({ email, password })
+    if (error) throw error
+  }
+
+  async function signOut() {
+    if (!supabase) return
+    try {
+      const { error } = await supabase.auth.signOut()
+      if (error) setNotice(`Could not sign out: ${error.message}`)
+    } catch (error) {
+      setNotice(`Could not sign out: ${getErrorMessage(error)}`)
+    }
+  }
 
   function openWorkout(exerciseId = '') {
     setWorkoutExerciseId(exerciseId || exercises[0]?.id || '')
@@ -80,7 +202,8 @@ export default function App() {
 
   async function updateExerciseImage(exerciseId: string, field: ExerciseImageField, file: File | undefined) {
     try {
-      const image = await resizeImage(file)
+      if (!supabase || !user) return
+      const image = await uploadExerciseImage(supabase, user.id, exerciseId, field, file)
       if (!image) return
       setData((current) => ({
         ...current,
@@ -88,42 +211,52 @@ export default function App() {
       }))
     } catch (error) {
       console.error('Could not process the selected photo.', error)
-      setNotice(error instanceof Error ? error.message : 'This image could not be processed.')
+      setNotice(`Could not save the selected photo: ${getErrorMessage(error)}`)
     }
   }
 
-  function exportData() {
-    const blob = new Blob([JSON.stringify({ version: DATA_SCHEMA_VERSION, ...data }, null, 2)], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `gymbook-backup-${localDateISO()}.json`
-    link.click()
-    URL.revokeObjectURL(url)
-    setNotice('Backup downloaded. Keep it somewhere safe to sync with another device.')
+  async function exportData() {
+    try {
+      if (!supabase || !user) throw new Error('Sign in before exporting your data.')
+      const backupData = await exportWorkoutData(supabase, user.id)
+      const blob = new Blob([JSON.stringify({ version: DATA_SCHEMA_VERSION, ...backupData }, null, 2)], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `gymbook-backup-${localDateISO()}.json`
+      link.click()
+      URL.revokeObjectURL(url)
+      setNotice('Backup downloaded.')
+    } catch (error) {
+      console.error('Could not export your workout data.', error)
+      setNotice(`Could not export your backup: ${getErrorMessage(error)}`)
+    }
   }
 
   async function importData(file: File | undefined) {
     if (!file) return
+    if (!window.confirm('Importing this backup replaces all exercises and workout history in your Supabase account. Continue?')) return
     try {
       const backup: unknown = JSON.parse(await file.text())
       const normalized = normalizeWorkoutData(backup)
       if (!normalized || !isValidWorkoutData(normalized)) {
         throw new Error('This file is not a valid Gymbook backup.')
       }
-      setData(normalized)
+      if (!supabase || !user) throw new Error('Sign in before importing a backup.')
+      const restored = await replaceWorkoutData(supabase, user.id, normalized)
+      setData(restored)
       setSelectedExerciseId(null)
       setModal(null)
-      setNotice('Backup restored on this device.')
+      setNotice('Backup restored to your Supabase account.')
     } catch (error) {
       console.error('Could not import the selected backup.', error)
-      setNotice(error instanceof SyntaxError ? 'This file is not valid JSON.' : error instanceof Error ? error.message : 'Could not import this backup.')
-    } finally {
+      setNotice(error instanceof SyntaxError ? 'This file is not valid JSON.' : `Could not import this backup: ${getErrorMessage(error)}`)
     }
   }
 
-  function saveWorkout(event: FormEvent<HTMLFormElement>) {
+  async function saveWorkout(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (workoutSaving) return
     const sets = draftSets
       .map((set) => ({ reps: Number(set.reps), weight: Number(set.weight) || 0 }))
       .filter((set) => set.reps > 0)
@@ -133,36 +266,36 @@ export default function App() {
       return
     }
 
-    const entry = { exerciseId: currentExercise.id, exerciseName: currentExercise.name, sets }
-    setData((current) => ({
-      ...current,
-      sessions: [{ id: crypto.randomUUID(), date: localDateISO(), entries: [entry] }, ...current.sessions],
-    }))
-    setDraftSets([{ reps: '', weight: '' }])
-    setPage('history')
-    setNotice('Workout saved. Nice work!')
+    setWorkoutSaving(true)
+    try {
+      if (!supabase || !user) throw new Error('Sign in to save workouts.')
+      const session = await createWorkoutSession(supabase, user.id, currentExercise, sets, localDateISO())
+      setData((current) => ({ ...current, sessions: [session, ...current.sessions] }))
+      setDraftSets([{ reps: '', weight: '' }])
+      setPage('history')
+      setNotice('Workout saved. Nice work!')
+    } catch (error) {
+      console.error('Could not save the workout.', error)
+      setNotice(`Could not save workout: ${getErrorMessage(error)}`)
+    } finally {
+      setWorkoutSaving(false)
+    }
   }
 
-  function saveExerciseDetails(details: ExerciseDetails) {
+  async function saveExerciseDetails(details: ExerciseDetails) {
     const isEditing = modal === 'edit-exercise'
+    if (!supabase || !user) throw new Error('Sign in to edit your exercise library.')
     let exercise: Exercise
-
     if (isEditing) {
       if (!selectedExercise) return
+      await updateExercise(supabase, user.id, selectedExercise.id, details)
       exercise = { ...selectedExercise, ...details }
       setData((current) => ({
         ...current,
         exercises: current.exercises.map((item) => item.id === exercise.id ? exercise : item),
       }))
     } else {
-      exercise = {
-        id: crypto.randomUUID(),
-        ...details,
-        startPhoto: '',
-        endPhoto: '',
-        muscleImage: '',
-        favorite: false,
-      }
+      exercise = await createExercise(supabase, user.id, details)
       setData((current) => ({ ...current, exercises: [exercise, ...current.exercises] }))
     }
 
@@ -171,16 +304,32 @@ export default function App() {
     setNotice(isEditing ? 'Exercise updated.' : 'Exercise added to your library.')
   }
 
-  function toggleFavorite(exerciseId: string) {
-    setData((current) => ({
-      ...current,
-      exercises: current.exercises.map((exercise) => exercise.id === exerciseId ? { ...exercise, favorite: !exercise.favorite } : exercise),
-    }))
+  async function toggleFavorite(exerciseId: string) {
+    try {
+      if (!supabase || !user) throw new Error('Sign in to update your exercise library.')
+      const exercise = exercises.find((item) => item.id === exerciseId)
+      if (!exercise) return
+      await setExerciseFavorite(supabase, user.id, exerciseId, !exercise.favorite)
+      setData((current) => ({
+        ...current,
+        exercises: current.exercises.map((item) => item.id === exerciseId ? { ...item, favorite: !item.favorite } : item),
+      }))
+    } catch (error) {
+      console.error('Could not update the exercise favorite.', error)
+      setNotice(`Could not update favorite: ${getErrorMessage(error)}`)
+    }
   }
 
-  function removeSession(sessionId: string) {
-    setData((current) => ({ ...current, sessions: current.sessions.filter((session) => session.id !== sessionId) }))
-    setNotice('Workout removed from history.')
+  async function removeSession(sessionId: string) {
+    try {
+      if (!supabase || !user) throw new Error('Sign in to update workout history.')
+      await deleteWorkoutSession(supabase, user.id, sessionId)
+      setData((current) => ({ ...current, sessions: current.sessions.filter((session) => session.id !== sessionId) }))
+      setNotice('Workout removed from history.')
+    } catch (error) {
+      console.error('Could not remove workout history.', error)
+      setNotice(`Could not remove workout: ${getErrorMessage(error)}`)
+    }
   }
 
   function viewExerciseHistory(exerciseId: string) {
@@ -214,6 +363,7 @@ export default function App() {
           onExerciseChange={setWorkoutExerciseId}
           setDraftSets={setDraftSets}
           onSubmit={saveWorkout}
+          saving={workoutSaving}
           onViewHistory={viewExerciseHistory}
           onAddExercise={() => setModal('add-exercise')}
         />
@@ -222,8 +372,40 @@ export default function App() {
     }
   }
 
+  if (!authReady) {
+    return <main className="auth-page"><section className="auth-card"><p className="auth-copy">Connecting to your Gymbook account…</p></section></main>
+  }
+
+  if (!supabase || !user) {
+    return <AuthPage configured={Boolean(supabase)} initialError={authError} onSignIn={signIn} />
+  }
+
+  if (dataLoading) {
+    return <main className="auth-page"><section className="auth-card"><p className="auth-copy">Loading your exercise library and workouts…</p></section></main>
+  }
+
+  if (dataError) {
+    return (
+      <main className="auth-page">
+        <section className="auth-card">
+          <div className="auth-brand"><span className="brand-mark"><Icon name="dumbbell" size={22} /></span><strong>gymbook<span className="brand-dot">.</span></strong></div>
+          <h1>Could not load your data.</h1>
+          <p className="form-error" role="alert">{dataError}</p>
+          <button className="primary-button auth-submit" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>Retry</button>
+          <button className="text-button auth-signout" onClick={() => { void signOut() }}>Sign out</button>
+        </section>
+      </main>
+    )
+  }
+
   return (
-    <AppShell page={page} onNavigate={navigateTo} onOpenBackup={() => setModal('backup')}>
+    <AppShell
+      page={page}
+      accountEmail={user.email || ''}
+      onNavigate={navigateTo}
+      onOpenBackup={() => setModal('backup')}
+      onSignOut={() => { void signOut() }}
+    >
       {renderPage()}
       {selectedExercise && (
         <ExerciseDetailModal

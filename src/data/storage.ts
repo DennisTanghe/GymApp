@@ -1,4 +1,4 @@
-import { DATA_SCHEMA_VERSION, starterExercises, STORAGE_KEY } from './exercises'
+import { DATA_SCHEMA_VERSION, starterExercises } from './exercises'
 import type { Exercise, WorkoutData, WorkoutEntry, WorkoutSession, WorkoutSet } from '../types'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -101,18 +101,5 @@ export function normalizeWorkoutData(value: unknown): WorkoutData | null {
     sessions: value.sessions,
   }
   return isValidWorkoutData(normalized) ? normalized : null
-}
-
-export function readStoredData(): WorkoutData {
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY)
-    if (!stored) return { schemaVersion: DATA_SCHEMA_VERSION, exercises: starterExercises, sessions: [] }
-    const normalized = normalizeWorkoutData(JSON.parse(stored) as unknown)
-    if (normalized) return normalized
-    console.error('The saved workout data has an invalid format. Starting with the starter exercise library.')
-  } catch (error) {
-    console.error('Could not read the saved workout data.', error)
-  }
-  return { schemaVersion: DATA_SCHEMA_VERSION, exercises: starterExercises, sessions: [] }
 }
 

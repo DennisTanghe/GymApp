@@ -7,7 +7,7 @@ import { BulletListEditor } from '../molecules/BulletListEditor'
 interface ExerciseEditorModalProps {
   exercise: Exercise | null
   onClose: () => void
-  onSave: (details: ExerciseDetails) => void
+  onSave: (details: ExerciseDetails) => Promise<void>
 }
 
 export function ExerciseEditorModal({ exercise, onClose, onSave }: ExerciseEditorModalProps) {
@@ -16,12 +16,13 @@ export function ExerciseEditorModal({ exercise, onClose, onSave }: ExerciseEdito
   const [keyTips, setKeyTips] = useState(exercise?.keyTips || [''])
   const [avoid, setAvoid] = useState(exercise?.avoid.length ? exercise.avoid : [''])
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
 
   function toggleMuscle(muscle: string) {
     setMuscles((current) => current.includes(muscle) ? current.filter((item) => item !== muscle) : [...current, muscle])
   }
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!muscles.length) {
       setError('Select at least one muscle group.')
@@ -38,14 +39,21 @@ export function ExerciseEditorModal({ exercise, onClose, onSave }: ExerciseEdito
       return
     }
 
-    onSave({
-      name,
-      muscles,
-      equipment: String(form.get('equipment')).trim() || 'Bodyweight',
-      instructions: instructionBullets,
-      keyTips: tipBullets,
-      avoid: avoidBullets,
-    })
+    setSaving(true)
+    try {
+      await onSave({
+        name,
+        muscles,
+        equipment: String(form.get('equipment')).trim() || 'Bodyweight',
+        instructions: instructionBullets,
+        keyTips: tipBullets,
+        avoid: avoidBullets,
+      })
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Could not save this exercise.')
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -58,7 +66,7 @@ export function ExerciseEditorModal({ exercise, onClose, onSave }: ExerciseEdito
           {exercise ? 'Update the details and coaching points for this movement.' : 'Add a movement and its coaching points to your library.'}
           {' '}Upload its three reference images from the exercise details.
         </p>
-        <form onSubmit={submit} className="exercise-form">
+        <form onSubmit={(event) => { void submit(event) }} className="exercise-form">
           <label>EXERCISE NAME<input name="name" required maxLength={70} placeholder="e.g. Goblet squat" defaultValue={exercise?.name || ''} autoFocus /></label>
           <fieldset className="muscle-selector">
             <legend>MUSCLE GROUPS</legend>
@@ -76,8 +84,8 @@ export function ExerciseEditorModal({ exercise, onClose, onSave }: ExerciseEdito
           <BulletListEditor title="KEY TIPS" values={keyTips} onChange={setKeyTips} placeholder="One form cue or safety note" />
           <BulletListEditor title="WHAT TO AVOID" values={avoid} onChange={setAvoid} placeholder="One mistake or movement to avoid" />
           {error && <p className="form-error" role="alert">{error}</p>}
-          <button className="primary-button modal-submit" type="submit">
-            <Icon name={exercise ? 'check' : 'plus'} size={17} /> {exercise ? 'Save changes' : 'Add to my library'}
+          <button className="primary-button modal-submit" type="submit" disabled={saving}>
+            <Icon name={exercise ? 'check' : 'plus'} size={17} /> {saving ? 'Saving…' : exercise ? 'Save changes' : 'Add to my library'}
           </button>
         </form>
       </section>

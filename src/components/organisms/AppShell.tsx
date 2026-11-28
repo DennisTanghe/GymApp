@@ -12,11 +12,13 @@ const navItems = [
 interface AppShellProps {
   page: PageId
   children: ReactNode
+  accountEmail: string
   onNavigate: (page: PageId) => void
   onOpenBackup: () => void
+  onSignOut: () => void
 }
 
-export function AppShell({ page, children, onNavigate, onOpenBackup }: AppShellProps) {
+export function AppShell({ page, children, accountEmail, onNavigate, onOpenBackup, onSignOut }: AppShellProps) {
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -35,7 +37,7 @@ export function AppShell({ page, children, onNavigate, onOpenBackup }: AppShellP
         <div className="sidebar-bottom">
           <div className="quote-card"><span className="quote-icon"><Icon name="spark" size={17} /></span><p>Small steps.<br />Strong habits.</p><span className="quote-caption">YOUR OWN PACE, EVERY DAY</span></div>
           <button className="nav-item settings-nav" onClick={onOpenBackup}><Icon name="download" size={19} /><span>Backup & sync</span></button>
-          <div className="privacy-note"><span className="privacy-dot" /> Stored privately on this device</div>
+          <div className="privacy-note"><span className="privacy-dot" /> Synced to your private account</div>
         </div>
       </aside>
 
@@ -43,10 +45,14 @@ export function AppShell({ page, children, onNavigate, onOpenBackup }: AppShellP
         <header className="topbar">
           <div className="mobile-brand"><span className="brand-mark"><Icon name="dumbbell" size={19} /></span><b>gymbook<span className="brand-dot">.</span></b></div>
           <div className="topbar-date">{new Date().toLocaleDateString('en', { weekday: 'long', month: 'long', day: 'numeric' })}</div>
-          <button className="backup-top" onClick={onOpenBackup}><Icon name="download" size={17} /><span>Backup & sync</span></button>
+          <div className="account-actions">
+            <span className="account-email" title={accountEmail}>{accountEmail}</span>
+            <button className="backup-top" onClick={onOpenBackup}><Icon name="download" size={17} /><span>Backup</span></button>
+            <button className="signout-button" onClick={onSignOut}>Sign out</button>
+          </div>
         </header>
         <div className="content">{children}</div>
-        <footer className="footer-note"><span>Made for your progress.</span><span><span className="privacy-dot" /> Private by design · your data stays on your device</span></footer>
+        <footer className="footer-note"><span>Made for your progress.</span><span><span className="privacy-dot" /> Private by design · synced to your account</span></footer>
       </main>
 
       <nav className="mobile-nav" aria-label="Mobile navigation">

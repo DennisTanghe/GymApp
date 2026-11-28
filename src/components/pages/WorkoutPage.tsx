@@ -8,9 +8,10 @@ interface WorkoutPageProps {
   exercises: Exercise[]
   currentExercise: Exercise | undefined
   draftSets: DraftSet[]
+  saving: boolean
   onExerciseChange: (exerciseId: string) => void
   setDraftSets: Dispatch<SetStateAction<DraftSet[]>>
-  onSubmit: (event: FormEvent<HTMLFormElement>) => void
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void | Promise<void>
   onViewHistory: (exerciseId: string) => void
   onAddExercise: () => void
 }
@@ -19,6 +20,7 @@ export function WorkoutPage({
   exercises,
   currentExercise,
   draftSets,
+  saving,
   onExerciseChange,
   setDraftSets,
   onSubmit,
@@ -53,7 +55,7 @@ export function WorkoutPage({
             ))}
           </div>
           <button type="button" className="add-set-button" onClick={() => setDraftSets((current) => [...current, { reps: '', weight: '' }])}><Icon name="plus" size={17} /> Add another set</button>
-          <div className="workout-form-bottom"><p>Leave weight at 0 for bodyweight exercises.</p><button className="primary-button" type="submit"><Icon name="check" size={18} /> Save workout</button></div>
+          <div className="workout-form-bottom"><p>Leave weight at 0 for bodyweight exercises.</p><button className="primary-button" type="submit" disabled={saving}><Icon name="check" size={18} /> {saving ? 'Saving...' : 'Save workout'}</button></div>
         </form>
       ) : (
         <EmptyState title="Your library is empty" description="Add an exercise before logging a workout." action={<button className="primary-button" onClick={onAddExercise}><Icon name="plus" /> Add exercise</button>} />
