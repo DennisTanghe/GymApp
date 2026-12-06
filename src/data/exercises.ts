@@ -1,6 +1,6 @@
 import type { Exercise, MuscleGroup } from '../types'
 
-export const DATA_SCHEMA_VERSION = 2
+export const DATA_SCHEMA_VERSION = 4
 
 export const muscleGroups: MuscleGroup[] = [
   'Chest',
@@ -22,6 +22,7 @@ export const starterExercises: Exercise[] = [
   {
     id: 'barbell-squat',
     name: 'Barbell squat',
+    trackingType: 'weighted',
     muscles: ['Quads', 'Glutes'],
     equipment: 'Barbell',
     startPhoto: '',
@@ -35,6 +36,7 @@ export const starterExercises: Exercise[] = [
   {
     id: 'dumbbell-bench-press',
     name: 'Dumbbell bench press',
+    trackingType: 'weighted',
     muscles: ['Chest', 'Shoulders', 'Triceps'],
     equipment: 'Dumbbells',
     startPhoto: '',
@@ -48,6 +50,7 @@ export const starterExercises: Exercise[] = [
   {
     id: 'romanian-deadlift',
     name: 'Romanian deadlift',
+    trackingType: 'weighted',
     muscles: ['Hamstrings', 'Glutes', 'Back'],
     equipment: 'Barbell',
     startPhoto: '',
@@ -61,6 +64,7 @@ export const starterExercises: Exercise[] = [
   {
     id: 'lat-pulldown',
     name: 'Lat pulldown',
+    trackingType: 'weighted',
     muscles: ['Back', 'Biceps'],
     equipment: 'Cable machine',
     startPhoto: '',
@@ -74,6 +78,7 @@ export const starterExercises: Exercise[] = [
   {
     id: 'overhead-press',
     name: 'Dumbbell shoulder press',
+    trackingType: 'weighted',
     muscles: ['Shoulders', 'Triceps'],
     equipment: 'Dumbbells',
     startPhoto: '',
@@ -87,6 +92,7 @@ export const starterExercises: Exercise[] = [
   {
     id: 'plank',
     name: 'Forearm plank',
+    trackingType: 'time',
     muscles: ['Core', 'Shoulders', 'Glutes'],
     equipment: 'Bodyweight',
     startPhoto: '',

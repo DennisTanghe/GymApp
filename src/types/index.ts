@@ -1,6 +1,7 @@
 export interface Exercise {
   id: string
   name: string
+  trackingType: TrackingType
   muscles: string[]
   equipment: string
   startPhoto: string
@@ -14,25 +15,29 @@ export interface Exercise {
 
 export type ExerciseDetails = Pick<
   Exercise,
-  'name' | 'muscles' | 'equipment' | 'instructions' | 'keyTips' | 'avoid'
+  'name' | 'trackingType' | 'muscles' | 'equipment' | 'instructions' | 'keyTips' | 'avoid'
 >
 
 export type ExerciseImageField = 'startPhoto' | 'endPhoto' | 'muscleImage'
+export type TrackingType = 'weighted' | 'reps' | 'time'
 
 export interface WorkoutSet {
-  reps: number
-  weight: number
+  reps: number | null
+  weight: number | null
+  timeSeconds: number | null
 }
 
 export interface WorkoutEntry {
   exerciseId: string
   exerciseName: string
+  trackingType: TrackingType
   sets: WorkoutSet[]
 }
 
 export interface WorkoutSession {
   id: string
   date: string
+  startTime: string | null
   entries: WorkoutEntry[]
 }
 
@@ -45,6 +50,7 @@ export interface WorkoutData {
 export interface ExerciseRecord {
   bestWeight: number
   bestReps: number
+  bestTimeSeconds: number
   latestDate: string | null
   totalSets: number
 }
@@ -55,6 +61,13 @@ export type ModalId = 'add-exercise' | 'edit-exercise' | 'backup' | null
 export interface DraftSet {
   reps: string
   weight: string
+  timeSeconds: string
+}
+
+export interface DraftWorkoutEntry {
+  id: string
+  exerciseId: string
+  sets: DraftSet[]
 }
 
 export interface WeekDay {

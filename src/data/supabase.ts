@@ -1,9 +1,11 @@
 import { createClient } from '@supabase/supabase-js'
+import type { TrackingType } from '../types'
 
 type ExerciseRow = {
   id: string
   user_id: string
   name: string
+  tracking_type: TrackingType
   muscles: string[]
   equipment: string
   start_photo_path: string | null
@@ -20,6 +22,7 @@ type WorkoutSessionRow = {
   id: string
   user_id: string
   performed_on: string
+  start_time: string | null
   created_at: string
 }
 
@@ -29,6 +32,7 @@ type WorkoutEntryRow = {
   session_id: string
   exercise_id: string
   exercise_name: string
+  tracking_type: TrackingType
   position: number
 }
 
@@ -37,8 +41,9 @@ type WorkoutSetRow = {
   user_id: string
   entry_id: string
   set_number: number
-  reps: number
-  weight: number
+  reps: number | null
+  weight: number | null
+  time_seconds: number | null
 }
 
 type Table<Row, Insert, Update> = {

@@ -2,6 +2,8 @@ import type { Exercise, PageId, WeekDay, WorkoutSession } from '../../types'
 import { Icon } from '../atoms/Icon'
 import { StatCard } from '../molecules/StatCard'
 import { SectionHeading } from '../molecules/SectionHeading'
+import { formatWorkoutTime } from '../../utils/date'
+import motivationImage from '../../assets/motivation3.jfif'
 
 interface DashboardPageProps {
   exercises: Exercise[]
@@ -22,7 +24,9 @@ export function DashboardPage({
   onStartWorkout,
   onSelectExercise,
 }: DashboardPageProps) {
-  const recentSessions = [...sessions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 4)
+  const recentSessions = [...sessions].sort((a, b) =>
+    b.date.localeCompare(a.date) || (b.startTime || '').localeCompare(a.startTime || ''),
+  ).slice(0, 4)
   const favorites = exercises.filter((exercise) => exercise.favorite).slice(0, 3)
 
   return (
@@ -34,14 +38,8 @@ export function DashboardPage({
           <p className="welcome-copy">Your progress is built one rep at a time. Ready to get moving?</p>
           <button className="primary-button" onClick={onStartWorkout}><Icon name="plus" size={18} /> Log a workout <Icon name="arrow" size={17} /></button>
         </div>
-        <div className="hero-illustration" aria-hidden="true">
-          <div className="hero-orbit orbit-one" /><div className="hero-orbit orbit-two" /><div className="hero-sun" />
-          <svg viewBox="0 0 210 235">
-            <path d="M104 49c-9 0-15-7-15-16s6-16 15-16 15 7 15 16-6 16-15 16Z" />
-            <path d="m104 51-6 48 30 26M99 65l-35 22-21 1M105 99l-27 44-5 54M128 125l31 33 7 43M63 87 49 71M160 158l-12 8" />
-            <path d="M68 73h22M140 107l18 5" /><path d="M62 205h27m57 0h27" />
-          </svg>
-          <span className="hero-label">SHOW UP<br />FOR YOURSELF</span>
+        <div className="hero-image-wrap" aria-hidden="true">
+          <img className="hero-image" src={motivationImage} alt="" />
         </div>
       </div>
 
@@ -65,7 +63,7 @@ export function DashboardPage({
               return (
                 <div className="recent-row" key={session.id}>
                   <span className="recent-icon"><Icon name="dumbbell" size={17} /></span>
-                  <div className="recent-info"><strong>{session.entries.map((entry) => entry.exerciseName).join(', ')}</strong><span>{new Date(`${session.date}T12:00:00`).toLocaleDateString('en', { month: 'short', day: 'numeric' })} · {setCount} sets</span></div>
+                  <div className="recent-info"><strong>{session.entries.map((entry) => entry.exerciseName).join(', ')}</strong><span>{new Date(`${session.date}T12:00:00`).toLocaleDateString('en', { month: 'short', day: 'numeric' })} · {formatWorkoutTime(session.startTime)} · {setCount} sets</span></div>
                   <span className="recent-arrow"><Icon name="arrow" size={16} /></span>
                 </div>
               )

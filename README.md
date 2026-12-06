@@ -26,7 +26,8 @@ Check TypeScript with `npm run typecheck` and create a production build with `np
 - Build your exercise library with multiple target muscle groups and uploadable start-position, end-position, and muscle-diagram images.
 - Filter exercises by muscle group and equipment, or search by name.
 - Edit exercise details and manage step-by-step instructions, key tips, and things to avoid as bullet lists.
-- Log sets, reps, and weight; review previous sessions and personal bests per exercise.
+- Log a workout with its date and start time, and record multiple exercises and their sets, reps, and weight in one session.
+- Choose whether each exercise tracks reps and weight, reps only, or hold time in seconds.
 - Export a JSON backup or restore one to your account. Import replaces that account's exercises and workout history.
 - Responsive layout with a mobile navigation bar for phones and tablets.
 
@@ -46,6 +47,12 @@ To create the schema in a new Supabase project:
 6. To deploy, add GitHub repository Actions secrets named `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` with those same values. The workflow passes them to Vite at build time.
 
 New accounts start with empty exercise and workout tables; add exercises from the app. Existing browser data is not automatically migrated. The browser only receives the Supabase publishable/anon key, which is safe to use with the configured RLS policies. Never expose the `service_role` key. Test with separate accounts to confirm that their data is isolated.
+
+### Updating an existing database
+
+If you already ran the original schema and have workout data, **do not rerun `schema.sql`**. Copy and run `supabase/migrations/20261206000000_add_workout_start_time.sql` once in the Supabase SQL Editor instead. It adds a nullable `start_time` column and an index; existing workouts and their exercise/set rows remain unchanged. Their start time will show as “Time not recorded,” since the old app did not save it, and old sessions remain separate rather than being automatically merged. New sessions record their chosen start time and can contain multiple exercises.
+
+To add the new exercise measurement modes to an existing database, run `supabase/migrations/20261206000001_add_exercise_tracking_types.sql` in the SQL Editor. It preserves current sets and defaults existing exercises and log entries to reps-and-weight; edit existing bodyweight or isometric exercises to choose their tracking mode. If you have not yet applied the start-time migration above, run that migration first.
 
 ## Deploy to GitHub Pages
 

@@ -5,6 +5,9 @@ create table public.exercises (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   name text not null,
+  tracking_type text not null default 'weighted'
+    constraint exercises_tracking_type_check
+    check (tracking_type in ('weighted', 'reps', 'time')),
   muscles text[] not null default '{}',
   equipment text not null default 'Bodyweight',
   start_photo_path text,
@@ -22,6 +25,7 @@ create table public.workout_sessions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   performed_on date not null default current_date,
+  start_time time,
   created_at timestamptz not null default now(),
   unique (user_id, id)
 );
@@ -32,6 +36,9 @@ create table public.workout_entries (
   session_id uuid not null,
   exercise_id uuid not null,
   exercise_name text not null,
+  tracking_type text not null default 'weighted'
+    constraint workout_entries_tracking_type_check
+    check (tracking_type in ('weighted', 'reps', 'time')),
   position integer not null default 0,
   unique (user_id, id),
   foreign key (session_id, user_id)
@@ -45,15 +52,21 @@ create table public.workout_sets (
   user_id uuid not null references auth.users(id) on delete cascade,
   entry_id uuid not null,
   set_number integer not null check (set_number > 0),
-  reps integer not null check (reps > 0),
-  weight numeric(8, 2) not null default 0 check (weight >= 0),
+  reps integer,
+  weight numeric(8, 2),
+  time_seconds integer,
   foreign key (entry_id, user_id)
     references public.workout_entries (id, user_id) on delete cascade,
-  unique (entry_id, set_number)
+  unique (entry_id, set_number),
+  constraint workout_sets_measurement_values_check check (
+    (reps is not null and reps > 0 and weight is not null and weight >= 0 and time_seconds is null)
+    or (reps is not null and reps > 0 and weight is null and time_seconds is null)
+    or (reps is null and weight is null and time_seconds is not null and time_seconds > 0)
+  )
 );
 
-create index workout_sessions_user_date_idx
-  on public.workout_sessions (user_id, performed_on desc);
+create index workout_sessions_user_date_time_idx
+  on public.workout_sessions (user_id, performed_on desc, start_time desc);
 create index workout_entries_user_exercise_idx
   on public.workout_entries (user_id, exercise_id);
 create index workout_sets_user_entry_idx

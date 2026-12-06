@@ -12,7 +12,7 @@ import { ExerciseLibraryPage } from './components/pages/ExerciseLibraryPage'
 import { HistoryPage } from './components/pages/HistoryPage'
 import { WorkoutPage } from './components/pages/WorkoutPage'
 import { Toast } from './components/molecules/Toast'
-import { localDateISO } from './utils/date'
+import { localDateISO, localTimeHHMM } from './utils/date'
 import { supabase } from './data/supabase'
 import {
   createExercise,
@@ -26,9 +26,36 @@ import {
   uploadExerciseImage,
 } from './data/supabaseRepository'
 import type { User } from '@supabase/supabase-js'
-import type { DraftSet, Exercise, ExerciseDetails, ExerciseImageField, ModalId, PageId, WorkoutData } from './types'
+import type { DraftSet, DraftWorkoutEntry, Exercise, ExerciseDetails, ExerciseImageField, ModalId, PageId, TrackingType, WorkoutData, WorkoutSet } from './types'
 
 const emptyWorkoutData: WorkoutData = { schemaVersion: DATA_SCHEMA_VERSION, exercises: [], sessions: [] }
+
+function blankDraftSet(): DraftSet {
+  return { reps: '', weight: '', timeSeconds: '' }
+}
+
+function parseDraftSet(set: DraftSet, trackingType: TrackingType): WorkoutSet | null {
+  if (trackingType === 'weighted') {
+    if (!set.reps.trim() || !set.weight.trim()) return null
+    const reps = Number(set.reps)
+    const weight = Number(set.weight)
+    return Number.isInteger(reps) && reps > 0 && Number.isFinite(weight) && weight >= 0
+      ? { reps, weight, timeSeconds: null }
+      : null
+  }
+  if (trackingType === 'reps') {
+    if (!set.reps.trim()) return null
+    const reps = Number(set.reps)
+    return Number.isInteger(reps) && reps > 0
+      ? { reps, weight: null, timeSeconds: null }
+      : null
+  }
+  if (!set.timeSeconds.trim()) return null
+  const timeSeconds = Number(set.timeSeconds)
+  return Number.isInteger(timeSeconds) && timeSeconds > 0
+    ? { reps: null, weight: null, timeSeconds }
+    : null
+}
 
 function getErrorMessage(error: unknown): string {
   if (error instanceof Error) return error.message
@@ -53,8 +80,9 @@ export default function App() {
   const [selectedExerciseId, setSelectedExerciseId] = useState<string | null>(null)
   const [modal, setModal] = useState<ModalId>(null)
   const [notice, setNotice] = useState('')
-  const [draftSets, setDraftSets] = useState<DraftSet[]>([{ reps: '', weight: '' }])
-  const [workoutExerciseId, setWorkoutExerciseId] = useState('')
+  const [draftWorkoutEntries, setDraftWorkoutEntries] = useState<DraftWorkoutEntry[]>([])
+  const [workoutDate, setWorkoutDate] = useState(localDateISO())
+  const [workoutStartTime, setWorkoutStartTime] = useState(localTimeHHMM())
   const [workoutSaving, setWorkoutSaving] = useState(false)
 
   useEffect(() => {
@@ -150,7 +178,6 @@ export default function App() {
   const exercises = data.exercises
   const sessions = data.sessions
   const totalSets = sessions.reduce((total, session) => total + session.entries.reduce((sum, entry) => sum + entry.sets.length, 0), 0)
-  const currentExercise = exercises.find((exercise) => exercise.id === workoutExerciseId) || exercises[0]
   const selectedExercise = exercises.find((exercise) => exercise.id === selectedExerciseId)
   const editingExercise = modal === 'edit-exercise' ? selectedExercise || null : null
   const workoutDays = useMemo(() => [...Array(7)].map((_, index) => {
@@ -180,8 +207,13 @@ export default function App() {
   }
 
   function openWorkout(exerciseId = '') {
-    setWorkoutExerciseId(exerciseId || exercises[0]?.id || '')
-    setDraftSets([{ reps: '', weight: '' }])
+    const now = new Date()
+    const initialExerciseId = exerciseId || exercises[0]?.id || ''
+    setDraftWorkoutEntries(initialExerciseId
+      ? [{ id: crypto.randomUUID(), exerciseId: initialExerciseId, sets: [blankDraftSet()] }]
+      : [])
+    setWorkoutDate(localDateISO(now))
+    setWorkoutStartTime(localTimeHHMM(now))
     setSelectedExerciseId(null)
     setPage('workout')
   }
@@ -257,23 +289,43 @@ export default function App() {
   async function saveWorkout(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (workoutSaving) return
-    const sets = draftSets
-      .map((set) => ({ reps: Number(set.reps), weight: Number(set.weight) || 0 }))
-      .filter((set) => set.reps > 0)
+    if (!workoutDate || !workoutStartTime) {
+      setNotice('Choose the workout date and start time.')
+      return
+    }
 
-    if (!currentExercise || !sets.length) {
-      setNotice('Add at least one set with a rep count.')
+    const entries = draftWorkoutEntries.map((entry) => {
+      const exercise = exercises.find((item) => item.id === entry.exerciseId)
+      const sets = exercise
+        ? entry.sets.map((set) => parseDraftSet(set, exercise.trackingType))
+        : []
+      return { exercise, sets }
+    })
+    if (!entries.length || entries.some((entry) =>
+      !entry.exercise || !entry.sets.length || entry.sets.some((set) => set === null),
+    )) {
+      setNotice('Complete every set using the measurements required for each exercise.')
       return
     }
 
     setWorkoutSaving(true)
     try {
       if (!supabase || !user) throw new Error('Sign in to save workouts.')
-      const session = await createWorkoutSession(supabase, user.id, currentExercise, sets, localDateISO())
+      const session = await createWorkoutSession(
+        supabase,
+        user.id,
+        entries.map((entry) => {
+          if (!entry.exercise) throw new Error('Choose an exercise for every workout entry.')
+          const sets = entry.sets.filter((set): set is WorkoutSet => set !== null)
+          return { exercise: entry.exercise, sets }
+        }),
+        workoutDate,
+        workoutStartTime,
+      )
       setData((current) => ({ ...current, sessions: [session, ...current.sessions] }))
-      setDraftSets([{ reps: '', weight: '' }])
+      setDraftWorkoutEntries([])
       setPage('history')
-      setNotice('Workout saved. Nice work!')
+      setNotice('Workout session saved. Nice work!')
     } catch (error) {
       console.error('Could not save the workout.', error)
       setNotice(`Could not save workout: ${getErrorMessage(error)}`)
@@ -297,6 +349,9 @@ export default function App() {
     } else {
       exercise = await createExercise(supabase, user.id, details)
       setData((current) => ({ ...current, exercises: [exercise, ...current.exercises] }))
+      if (!draftWorkoutEntries.length && page === 'workout') {
+        setDraftWorkoutEntries([{ id: crypto.randomUUID(), exerciseId: exercise.id, sets: [blankDraftSet()] }])
+      }
     }
 
     setModal(null)
@@ -358,10 +413,22 @@ export default function App() {
       case 'workout':
         return <WorkoutPage
           exercises={exercises}
-          currentExercise={currentExercise}
-          draftSets={draftSets}
-          onExerciseChange={setWorkoutExerciseId}
-          setDraftSets={setDraftSets}
+          entries={draftWorkoutEntries}
+          date={workoutDate}
+          startTime={workoutStartTime}
+          onDateChange={setWorkoutDate}
+          onStartTimeChange={setWorkoutStartTime}
+          onAddEntry={() => {
+            if (exercises.length) {
+              setDraftWorkoutEntries((current) => [
+                ...current,
+                { id: crypto.randomUUID(), exerciseId: exercises[0].id, sets: [blankDraftSet()] },
+              ])
+            }
+          }}
+          onRemoveEntry={(entryId) => setDraftWorkoutEntries((current) => current.filter((entry) => entry.id !== entryId))}
+          onExerciseChange={(entryId, exerciseId) => setDraftWorkoutEntries((current) => current.map((entry) => entry.id === entryId ? { ...entry, exerciseId } : entry))}
+          onSetsChange={(entryId, update) => setDraftWorkoutEntries((current) => current.map((entry) => entry.id === entryId ? { ...entry, sets: update(entry.sets) } : entry))}
           onSubmit={saveWorkout}
           saving={workoutSaving}
           onViewHistory={viewExerciseHistory}

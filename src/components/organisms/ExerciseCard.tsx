@@ -1,4 +1,4 @@
-import { getExerciseRecords } from '../../utils/records'
+import { getExerciseRecords, trackingTypeLabel } from '../../utils/records'
 import type { Exercise, WorkoutSession } from '../../types'
 import { Icon } from '../atoms/Icon'
 
@@ -38,14 +38,18 @@ export function ExerciseCard({ exercise, sessions, onSelect, onToggleFavorite }:
       </button>
       <div className="exercise-card-body">
         <div className="exercise-card-top">
-          <div><h3>{exercise.name}</h3><span className="equipment">{exercise.equipment}</span></div>
+          <div><h3>{exercise.name}</h3><span className="equipment">{exercise.equipment} · {trackingTypeLabel(exercise.trackingType)}</span></div>
           <button className={`favorite-button ${exercise.favorite ? 'favorited' : ''}`} aria-label={exercise.favorite ? 'Remove from favorites' : 'Add to favorites'} onClick={() => onToggleFavorite(exercise.id)}>
             <Icon name="heart" size={18} />
           </button>
         </div>
         <div className="exercise-record">
           <span>{record.totalSets && record.latestDate ? `Last trained ${new Date(`${record.latestDate}T12:00:00`).toLocaleDateString('en', { month: 'short', day: 'numeric' })}` : 'Not logged yet'}</span>
-          <span>{record.bestWeight ? `Best ${record.bestWeight} kg · ${record.bestReps} reps` : record.bestReps ? `Best ${record.bestReps} reps` : 'Build your first record'}</span>
+          <span>{exercise.trackingType === 'weighted'
+            ? record.bestWeight ? `Best ${record.bestWeight} kg · ${record.bestReps} reps` : record.bestReps ? `Best ${record.bestReps} reps` : 'Build your first record'
+            : exercise.trackingType === 'reps'
+              ? record.bestReps ? `Best ${record.bestReps} reps` : 'Build your first record'
+              : record.bestTimeSeconds ? `Longest hold ${record.bestTimeSeconds} sec` : 'Build your first record'}</span>
         </div>
         <button className="card-link" onClick={() => onSelect(exercise.id)}>View exercise <Icon name="arrow" size={15} /></button>
       </div>

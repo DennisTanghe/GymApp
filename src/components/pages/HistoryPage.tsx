@@ -2,6 +2,8 @@ import type { WorkoutSession } from '../../types'
 import { Icon } from '../atoms/Icon'
 import { EmptyState } from '../molecules/EmptyState'
 import { PageHeading } from '../molecules/PageHeading'
+import { formatWorkoutTime } from '../../utils/date'
+import { formatWorkoutSet } from '../../utils/records'
 
 interface HistoryPageProps {
   sessions: WorkoutSession[]
@@ -12,7 +14,9 @@ interface HistoryPageProps {
 
 export function HistoryPage({ sessions, totalSets, onStartWorkout, onRemoveSession }: HistoryPageProps) {
   const trackedExerciseCount = new Set(sessions.flatMap((session) => session.entries.map((entry) => entry.exerciseId))).size
-  const sortedSessions = [...sessions].sort((a, b) => b.date.localeCompare(a.date))
+  const sortedSessions = [...sessions].sort((a, b) =>
+    b.date.localeCompare(a.date) || (b.startTime || '').localeCompare(a.startTime || ''),
+  )
 
   return (
     <section className="page-section">
@@ -26,9 +30,9 @@ export function HistoryPage({ sessions, totalSets, onStartWorkout, onRemoveSessi
         <div className="history-list">
           {sortedSessions.map((session) => (
             <article className="history-card" key={session.id}>
-              <div className="history-date"><strong>{new Date(`${session.date}T12:00:00`).toLocaleDateString('en', { day: '2-digit' })}</strong><span>{new Date(`${session.date}T12:00:00`).toLocaleDateString('en', { month: 'short', year: 'numeric' })}</span></div>
+              <div className="history-date"><strong>{new Date(`${session.date}T12:00:00`).toLocaleDateString('en', { day: '2-digit' })}</strong><span>{new Date(`${session.date}T12:00:00`).toLocaleDateString('en', { month: 'short', year: 'numeric' })}</span><small>{formatWorkoutTime(session.startTime)}</small></div>
               <div className="history-details">
-                {session.entries.map((entry, index) => <div key={`${entry.exerciseId}-${index}`} className="history-exercise"><strong>{entry.exerciseName}</strong><span>{entry.sets.map((set) => `${set.reps} reps${set.weight ? ` × ${set.weight} kg` : ''}`).join('  ·  ')}</span></div>)}
+                {session.entries.map((entry, index) => <div key={`${entry.exerciseId}-${index}`} className="history-exercise"><strong>{entry.exerciseName}</strong><span>{entry.sets.map((set) => formatWorkoutSet(set, entry.trackingType)).join('  ·  ')}</span></div>)}
               </div>
               <button className="remove-set history-delete" onClick={() => onRemoveSession(session.id)} aria-label="Delete workout"><Icon name="trash" size={17} /></button>
             </article>

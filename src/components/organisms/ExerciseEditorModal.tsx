@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { muscleGroups } from '../../data/exercises'
-import type { Exercise, ExerciseDetails } from '../../types'
+import type { Exercise, ExerciseDetails, TrackingType } from '../../types'
 import { Icon } from '../atoms/Icon'
 import { BulletListEditor } from '../molecules/BulletListEditor'
 
@@ -11,6 +11,7 @@ interface ExerciseEditorModalProps {
 }
 
 export function ExerciseEditorModal({ exercise, onClose, onSave }: ExerciseEditorModalProps) {
+  const [trackingType, setTrackingType] = useState<TrackingType>(exercise?.trackingType || 'weighted')
   const [muscles, setMuscles] = useState(exercise?.muscles || ['Chest'])
   const [instructions, setInstructions] = useState(exercise?.instructions || [''])
   const [keyTips, setKeyTips] = useState(exercise?.keyTips || [''])
@@ -43,6 +44,7 @@ export function ExerciseEditorModal({ exercise, onClose, onSave }: ExerciseEdito
     try {
       await onSave({
         name,
+        trackingType,
         muscles,
         equipment: String(form.get('equipment')).trim() || 'Bodyweight',
         instructions: instructionBullets,
@@ -63,7 +65,7 @@ export function ExerciseEditorModal({ exercise, onClose, onSave }: ExerciseEdito
         <p className="eyebrow"><span className="eyebrow-line" /> {exercise ? 'UPDATE YOUR LIBRARY' : 'GROW YOUR LIBRARY'}</p>
         <h2 id="exercise-form-title">{exercise ? 'Edit exercise' : 'Add an exercise'}<span className="title-period">.</span></h2>
         <p className="modal-intro">
-          {exercise ? 'Update the details and coaching points for this movement.' : 'Add a movement and its coaching points to your library.'}
+          {exercise ? 'Update the details, coaching points, and set tracking for this movement.' : 'Add a movement, coaching points, and set tracking to your library.'}
           {' '}Upload its three reference images from the exercise details.
         </p>
         <form onSubmit={(event) => { void submit(event) }} className="exercise-form">
@@ -80,6 +82,16 @@ export function ExerciseEditorModal({ exercise, onClose, onSave }: ExerciseEdito
             </div>
           </fieldset>
           <label>EQUIPMENT<input name="equipment" maxLength={50} placeholder="e.g. Dumbbells" defaultValue={exercise?.equipment || ''} /></label>
+          <label>TRACKING TYPE
+            <select name="trackingType" value={trackingType} onChange={(event) => {
+              const value = event.target.value
+              if (value === 'weighted' || value === 'reps' || value === 'time') setTrackingType(value)
+            }}>
+              <option value="weighted">Reps and weight</option>
+              <option value="reps">Reps only</option>
+              <option value="time">Hold time (seconds)</option>
+            </select>
+          </label>
           <BulletListEditor title="HOW TO DO IT" values={instructions} onChange={setInstructions} placeholder="One step or instruction" />
           <BulletListEditor title="KEY TIPS" values={keyTips} onChange={setKeyTips} placeholder="One form cue or safety note" />
           <BulletListEditor title="WHAT TO AVOID" values={avoid} onChange={setAvoid} placeholder="One mistake or movement to avoid" />
