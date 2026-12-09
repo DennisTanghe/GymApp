@@ -26,6 +26,9 @@ create table public.workout_sessions (
   user_id uuid not null references auth.users(id) on delete cascade,
   performed_on date not null default current_date,
   start_time time,
+  end_time time,
+  is_active boolean not null default false,
+  description text not null default '',
   created_at timestamptz not null default now(),
   unique (user_id, id)
 );
@@ -67,6 +70,8 @@ create table public.workout_sets (
 
 create index workout_sessions_user_date_time_idx
   on public.workout_sessions (user_id, performed_on desc, start_time desc);
+create unique index workout_sessions_one_active_per_user_idx
+  on public.workout_sessions (user_id) where is_active;
 create index workout_entries_user_exercise_idx
   on public.workout_entries (user_id, exercise_id);
 create index workout_sets_user_entry_idx

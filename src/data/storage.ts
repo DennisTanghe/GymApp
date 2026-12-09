@@ -62,6 +62,9 @@ function isWorkoutSession(value: unknown): value is WorkoutSession {
     typeof value.date === 'string' &&
     /^\d{4}-\d{2}-\d{2}$/.test(value.date) &&
     (value.startTime === null || (typeof value.startTime === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(value.startTime))) &&
+    (value.endTime === null || (typeof value.endTime === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(value.endTime))) &&
+    typeof value.isActive === 'boolean' &&
+    typeof value.description === 'string' &&
     Array.isArray(value.entries) &&
     value.entries.every(isWorkoutEntry)
 }
@@ -118,6 +121,9 @@ export function normalizeWorkoutData(value: unknown): WorkoutData | null {
       return {
         ...session,
         startTime: typeof session.startTime === 'string' ? session.startTime : null,
+        endTime: typeof session.endTime === 'string' ? session.endTime : null,
+        isActive: session.isActive === true,
+        description: typeof session.description === 'string' ? session.description : '',
         entries: Array.isArray(session.entries) ? session.entries.map((entry) => {
           if (!isRecord(entry)) return entry
           return {

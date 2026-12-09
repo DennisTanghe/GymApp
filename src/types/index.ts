@@ -28,6 +28,7 @@ export interface WorkoutSet {
 }
 
 export interface WorkoutEntry {
+  entryId?: string
   exerciseId: string
   exerciseName: string
   trackingType: TrackingType
@@ -38,6 +39,9 @@ export interface WorkoutSession {
   id: string
   date: string
   startTime: string | null
+  endTime: string | null
+  isActive: boolean
+  description: string
   entries: WorkoutEntry[]
 }
 
@@ -55,7 +59,7 @@ export interface ExerciseRecord {
   totalSets: number
 }
 
-export type PageId = 'home' | 'library' | 'workout' | 'history'
+export type PageId = 'home' | 'library' | 'workout' | 'history' | 'session-detail'
 export type ModalId = 'add-exercise' | 'edit-exercise' | 'backup' | null
 
 export interface DraftSet {

@@ -17,3 +17,14 @@ export function formatWorkoutTime(time: string | null): string {
   return new Date(2000, 0, 1, hours, minutes).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' })
 }
 
+export function formatWorkoutDuration(startTime: string | null, endTime: string | null): string {
+  if (!startTime || !endTime) return 'Duration unavailable'
+  const [startHour, startMinute] = startTime.split(':').map(Number)
+  const [endHour, endMinute] = endTime.split(':').map(Number)
+  let minutes = endHour * 60 + endMinute - (startHour * 60 + startMinute)
+  if (minutes < 0) minutes += 24 * 60
+  const hours = Math.floor(minutes / 60)
+  const remainingMinutes = minutes % 60
+  return hours ? `${hours} hr ${remainingMinutes} min` : `${remainingMinutes} min`
+}
+

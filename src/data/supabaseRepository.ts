@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Exercise, ExerciseDetails, ExerciseImageField, WorkoutData, WorkoutSession, WorkoutSet } from '../types'
+import type { Exercise, ExerciseDetails, ExerciseImageField, WorkoutData, WorkoutEntry, WorkoutSession, WorkoutSet } from '../types'
 import { DATA_SCHEMA_VERSION } from './exercises'
 import type { Database } from './supabase'
 import { resizeImage } from '../utils/images'
@@ -53,7 +53,7 @@ export async function loadWorkoutData(client: Client, userId: string): Promise<W
     client.from('exercises').select('*').eq('user_id', userId).order('name'),
     client.from('workout_sessions').select('*').eq('user_id', userId)
       .order('performed_on', { ascending: false })
-      .order('start_time', { ascending: false, nullsFirst: false }),
+        .order('start_time', { ascending: false, nullsFirst: false }),
     client.from('workout_entries').select('*').eq('user_id', userId).order('position'),
     client.from('workout_sets').select('*').eq('user_id', userId).order('set_number'),
   ])
@@ -78,6 +78,7 @@ export async function loadWorkoutData(client: Client, userId: string): Promise<W
   for (const row of entryRows) {
     const entries = entriesBySession.get(row.session_id) || []
     entries.push({
+      entryId: row.id,
       exerciseId: row.exercise_id,
       exerciseName: row.exercise_name,
       trackingType: row.tracking_type,
@@ -93,6 +94,9 @@ export async function loadWorkoutData(client: Client, userId: string): Promise<W
       id: row.id,
       date: row.performed_on,
       startTime: row.start_time?.slice(0, 5) || null,
+      endTime: row.end_time?.slice(0, 5) || null,
+      isActive: row.is_active,
+      description: row.description,
       entries: entriesBySession.get(row.id) || [],
     })),
   }
@@ -191,76 +195,165 @@ export async function uploadExerciseImage(
   return getSignedImageUrl(client, path)
 }
 
-export async function createWorkoutSession(
+export async function startWorkoutSession(
   client: Client,
   userId: string,
-  entries: Array<{ exercise: Exercise; sets: WorkoutSet[] }>,
   date: string,
   startTime: string,
+  description = '',
 ): Promise<WorkoutSession> {
-  let sessionId: string | undefined
-  try {
-    const { data: session, error: sessionError } = await client
-      .from('workout_sessions')
-      .insert({ user_id: userId, performed_on: date, start_time: startTime })
-      .select('id, performed_on, start_time')
-      .single()
-    const savedSession = requireData(session, sessionError)
-    sessionId = savedSession.id
+  const { data, error } = await client
+    .from('workout_sessions')
+    .insert({ user_id: userId, performed_on: date, start_time: startTime, end_time: null, description, is_active: true })
+    .select('id, performed_on, start_time, end_time, is_active, description')
+    .single()
+  const session = requireData(data, error)
+  return {
+    id: session.id,
+    date: session.performed_on,
+    startTime: session.start_time?.slice(0, 5) || null,
+    endTime: session.end_time?.slice(0, 5) || null,
+    isActive: session.is_active,
+    description: session.description,
+    entries: [],
+  }
+}
 
-    const { data: savedEntries, error: entriesError } = await client
-      .from('workout_entries')
-      .insert(entries.map(({ exercise }, position) => ({
+export async function updateWorkoutSessionDescription(
+  client: Client,
+  userId: string,
+  sessionId: string,
+  description: string,
+): Promise<void> {
+  const { data, error } = await client.from('workout_sessions')
+    .update({ description })
+    .eq('user_id', userId)
+    .eq('id', sessionId)
+    .select('id')
+    .single()
+  requireData(data, error)
+}
+
+export async function finishWorkoutSession(
+  client: Client,
+  userId: string,
+  sessionId: string,
+  endTime: string,
+): Promise<void> {
+  const { data, error } = await client.from('workout_sessions')
+    .update({ end_time: endTime, is_active: false })
+    .eq('user_id', userId)
+    .eq('id', sessionId)
+    .is('end_time', null)
+    .select('id')
+    .single()
+  requireData(data, error)
+}
+
+export async function addWorkoutEntry(
+  client: Client,
+  userId: string,
+  sessionId: string,
+  exercise: Pick<Exercise, 'id' | 'name' | 'trackingType'>,
+  sets: WorkoutSet[],
+  position: number,
+): Promise<WorkoutEntry> {
+  const { data, error } = await client.from('workout_entries')
+    .insert({
+      user_id: userId,
+      session_id: sessionId,
+      exercise_id: exercise.id,
+      exercise_name: exercise.name,
+      tracking_type: exercise.trackingType,
+      position,
+    })
+    .select('id')
+    .single()
+  const entry = requireData(data, error)
+
+  try {
+    if (sets.length) {
+      const { error: setsError } = await client.from('workout_sets').insert(sets.map((set, index) => ({
         user_id: userId,
-        session_id: savedSession.id,
-        exercise_id: exercise.id,
-        exercise_name: exercise.name,
-        tracking_type: exercise.trackingType,
-        position,
-      })))
-      .select('id, position')
-    const persistedEntries = requireData(savedEntries, entriesError)
-    const setsToInsert = persistedEntries.flatMap((persistedEntry) => {
-      const workoutEntry = entries[persistedEntry.position]
-      if (!workoutEntry) throw new Error('Supabase returned an invalid workout entry order.')
-      return workoutEntry.sets.map((set, index) => ({
-        user_id: userId,
-        entry_id: persistedEntry.id,
+        entry_id: entry.id,
         set_number: index + 1,
         reps: set.reps,
         weight: set.weight,
         time_seconds: set.timeSeconds,
-      }))
-    })
-
-    if (setsToInsert.length) {
-      const { error: setsError } = await client.from('workout_sets').insert(setsToInsert)
+      })))
       throwIfError(setsError)
     }
-    return {
-      id: savedSession.id,
-      date: savedSession.performed_on,
-      startTime: savedSession.start_time?.slice(0, 5) || null,
-      entries: entries.map(({ exercise, sets }) => ({
-        exerciseId: exercise.id,
-        exerciseName: exercise.name,
-        trackingType: exercise.trackingType,
-        sets,
-      })),
+  } catch (saveError) {
+    const { error: cleanupError } = await client.from('workout_entries').delete()
+      .eq('user_id', userId)
+      .eq('id', entry.id)
+    if (cleanupError) {
+      throw new Error(`${saveError instanceof Error ? saveError.message : 'Could not save exercise sets.'} Cleanup failed: ${cleanupError.message}`)
+    }
+    throw saveError
+  }
+
+  return {
+    entryId: entry.id,
+    exerciseId: exercise.id,
+    exerciseName: exercise.name,
+    trackingType: exercise.trackingType,
+    sets,
+  }
+}
+
+export async function updateWorkoutEntrySets(
+  client: Client,
+  userId: string,
+  entryId: string,
+  sets: WorkoutSet[],
+): Promise<void> {
+  if (sets.length) {
+    const { error } = await client.from('workout_sets').upsert(sets.map((set, index) => ({
+      user_id: userId,
+      entry_id: entryId,
+      set_number: index + 1,
+      reps: set.reps,
+      weight: set.weight,
+      time_seconds: set.timeSeconds,
+    })), { onConflict: 'entry_id,set_number' })
+    throwIfError(error)
+  }
+  const { error } = await client.from('workout_sets')
+    .delete()
+    .eq('user_id', userId)
+    .eq('entry_id', entryId)
+    .gt('set_number', sets.length)
+  throwIfError(error)
+}
+
+export async function copyWorkoutSession(
+  client: Client,
+  userId: string,
+  source: WorkoutSession,
+  date: string,
+  startTime: string,
+): Promise<WorkoutSession> {
+  const copied = await startWorkoutSession(client, userId, date, startTime, source.description)
+  const copiedEntries: WorkoutEntry[] = []
+  try {
+    for (const [position, entry] of source.entries.entries()) {
+      copiedEntries.push(await addWorkoutEntry(client, userId, copied.id, {
+        id: entry.exerciseId,
+        name: entry.exerciseName,
+        trackingType: entry.trackingType,
+      }, entry.sets, position))
     }
   } catch (error) {
-    if (sessionId) {
-      const { error: cleanupError } = await client
-        .from('workout_sessions')
-        .delete()
-        .eq('user_id', userId)
-        .eq('id', sessionId)
-      if (cleanupError) {
-        throw new Error(`${error instanceof Error ? error.message : 'Could not save workout.'} Cleanup failed: ${cleanupError.message}`)
-      }
+    const { error: cleanupError } = await client.from('workout_sessions').delete()
+      .eq('user_id', userId)
+      .eq('id', copied.id)
+    if (cleanupError) {
+      throw new Error(`${error instanceof Error ? error.message : 'Could not copy workout session.'} Cleanup failed: ${cleanupError.message}`)
     }
     throw error
   }
+  return { ...copied, entries: copiedEntries }
 }
 
 export async function deleteWorkoutSession(client: Client, userId: string, sessionId: string): Promise<void> {
@@ -305,7 +398,7 @@ export async function replaceWorkoutData(client: Client, userId: string, backup:
     .eq('user_id', userId)
   const { data: oldSessions, error: oldSessionsError } = await client
     .from('workout_sessions')
-    .select('id')
+    .select('id, is_active')
     .eq('user_id', userId)
   const existingExercises = requireData(oldExercises, oldExercisesError)
   const existingSessions = requireData(oldSessions, oldSessionsError)
@@ -315,6 +408,14 @@ export async function replaceWorkoutData(client: Client, userId: string, backup:
   let replacementStarted = false
 
   try {
+    if (existingSessions.some((session) => session.is_active)) {
+      const { error } = await client.from('workout_sessions')
+        .update({ is_active: false })
+        .eq('user_id', userId)
+        .eq('is_active', true)
+      throwIfError(error)
+    }
+
     const exerciseIds = new Map<string, string>()
     for (const exercise of backup.exercises) {
       const newId = crypto.randomUUID()
@@ -364,7 +465,14 @@ export async function replaceWorkoutData(client: Client, userId: string, backup:
     for (const session of backup.sessions) {
       const { data: createdSession, error: sessionError } = await client
         .from('workout_sessions')
-        .insert({ user_id: userId, performed_on: session.date, start_time: session.startTime })
+        .insert({
+          user_id: userId,
+          performed_on: session.date,
+          start_time: session.startTime,
+          end_time: session.endTime,
+          is_active: session.isActive,
+          description: session.description,
+        })
         .select('id')
         .single()
       const savedSession = requireData(createdSession, sessionError)
@@ -436,6 +544,14 @@ export async function replaceWorkoutData(client: Client, userId: string, backup:
       if (newImagePaths.length) {
         const { error: cleanupError } = await client.storage.from(IMAGE_BUCKET).remove(newImagePaths)
         if (cleanupError) cleanupErrors.push(cleanupError.message)
+      }
+      const activeSessionIds = existingSessions.filter((session) => session.is_active).map(({ id }) => id)
+      if (activeSessionIds.length) {
+        const { error: restoreError } = await client.from('workout_sessions')
+          .update({ is_active: true })
+          .eq('user_id', userId)
+          .in('id', activeSessionIds)
+        if (restoreError) cleanupErrors.push(restoreError.message)
       }
       if (cleanupErrors.length) {
         const reason = error instanceof Error ? error.message : 'Backup restore failed.'

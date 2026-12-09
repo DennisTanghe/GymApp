@@ -50,9 +50,13 @@ New accounts start with empty exercise and workout tables; add exercises from th
 
 ### Updating an existing database
 
-If you already ran the original schema and have workout data, **do not rerun `schema.sql`**. Copy and run `supabase/migrations/20261206000000_add_workout_start_time.sql` once in the Supabase SQL Editor instead. It adds a nullable `start_time` column and an index; existing workouts and their exercise/set rows remain unchanged. Their start time will show as “Time not recorded,” since the old app did not save it, and old sessions remain separate rather than being automatically merged. New sessions record their chosen start time and can contain multiple exercises.
+If you already ran the original schema and have workout data, **do not rerun `schema.sql`**. Run any migrations that have not already been applied, in order, in the Supabase SQL Editor:
 
-To add the new exercise measurement modes to an existing database, run `supabase/migrations/20261206000001_add_exercise_tracking_types.sql` in the SQL Editor. It preserves current sets and defaults existing exercises and log entries to reps-and-weight; edit existing bodyweight or isometric exercises to choose their tracking mode. If you have not yet applied the start-time migration above, run that migration first.
+1. `supabase/migrations/20261206000000_add_workout_start_time.sql` adds the nullable start-time column and index. Existing sessions keep a null start time because the old app did not save one.
+2. `supabase/migrations/20261206000001_add_exercise_tracking_types.sql` adds the exercise measurement modes while preserving current sets.
+3. `supabase/migrations/20261209000000_add_workout_session_lifecycle.sql` adds descriptions, active-session tracking, and end times. Existing sessions remain in history and are not marked active.
+
+The current app saves a session when it starts and saves each exercise's sets to that session as they are logged.
 
 ## Deploy to GitHub Pages
 

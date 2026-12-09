@@ -23,6 +23,9 @@ type WorkoutSessionRow = {
   user_id: string
   performed_on: string
   start_time: string | null
+  end_time: string | null
+  is_active: boolean
+  description: string
   created_at: string
 }
 

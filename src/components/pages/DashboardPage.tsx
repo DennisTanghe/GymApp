@@ -63,7 +63,7 @@ export function DashboardPage({
               return (
                 <div className="recent-row" key={session.id}>
                   <span className="recent-icon"><Icon name="dumbbell" size={17} /></span>
-                  <div className="recent-info"><strong>{session.entries.map((entry) => entry.exerciseName).join(', ')}</strong><span>{new Date(`${session.date}T12:00:00`).toLocaleDateString('en', { month: 'short', day: 'numeric' })} · {formatWorkoutTime(session.startTime)} · {setCount} sets</span></div>
+                  <div className="recent-info"><strong>{session.description || session.entries.map((entry) => entry.exerciseName).join(', ') || (session.isActive ? 'Workout in progress' : 'Workout session')}</strong><span>{new Date(`${session.date}T12:00:00`).toLocaleDateString('en', { month: 'short', day: 'numeric' })} · {formatWorkoutTime(session.startTime)} · {setCount} sets</span></div>
                   <span className="recent-arrow"><Icon name="arrow" size={16} /></span>
                 </div>
               )
